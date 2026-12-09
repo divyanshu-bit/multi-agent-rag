@@ -21,17 +21,25 @@ def validate_startup() -> dict:
     """Validate required runtime configuration at startup.
 
     Fails fast with a clear, actionable error instead of crashing mid-request
-    with a confusing ``AttributeError`` when ``GOOGLE_API_KEY`` is missing or
-    Qdrant is unreachable.
+    with a confusing ``AttributeError`` when the configured provider's API key
+    is missing or Qdrant is unreachable.
     """
     problems = []
+    provider = os.getenv("LLM_PROVIDER", "gemini").lower()
 
-    # Google Gemini API key is required by every agent node (grade/generate/rewrite).
-    if not os.environ.get("GOOGLE_API_KEY") and not os.environ.get("GEMINI_API_KEY"):
-        problems.append(
-            "GOOGLE_API_KEY (or GEMINI_API_KEY) is not set. Copy .env.example to "
-            ".env and add a real key."
-        )
+    # Check the API key for the configured provider.
+    if provider == "groq":
+        if not os.environ.get("GROQ_API_KEY"):
+            problems.append(
+                "GROQ_API_KEY is not set. Add it to .env (free key at "
+                "https://console.groq.com) or set LLM_PROVIDER=gemini."
+            )
+    else:
+        if not os.environ.get("GOOGLE_API_KEY") and not os.environ.get("GEMINI_API_KEY"):
+            problems.append(
+                "GOOGLE_API_KEY (or GEMINI_API_KEY) is not set. Copy .env.example to "
+                ".env and add a real key."
+            )
 
     # Qdrant is required for retrieval and ingestion.
     qdrant_ok = False
@@ -49,7 +57,7 @@ def validate_startup() -> dict:
     if problems:
         raise RuntimeError("Startup validation failed:\n  - " + "\n  - ".join(problems))
 
-    return {"qdrant": qdrant_ok, "gemini": True}
+    return {"qdrant": qdrant_ok, "llm_provider": provider}
 
 
 @asynccontextmanager
@@ -109,11 +117,18 @@ def health_check():
     except Exception as exc:  # noqa: BLE001
         qdrant_detail = f"unreachable: {exc}"
 
-    gemini_ok = bool(os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY"))
+    provider = os.getenv("LLM_PROVIDER", "gemini").lower()
+
+    if provider == "groq":
+        llm_ok = bool(os.environ.get("GROQ_API_KEY"))
+        llm_key_name = "GROQ_API_KEY"
+    else:
+        llm_ok = bool(os.environ.get("GOOGLE_API_KEY") or os.environ.get("GEMINI_API_KEY"))
+        llm_key_name = "GOOGLE_API_KEY"
 
     deps = {
         "qdrant": {"ok": qdrant_ok, "detail": qdrant_detail},
-        "gemini": {"ok": gemini_ok, "detail": "configured" if gemini_ok else "missing GOOGLE_API_KEY"},
+        "llm": {"ok": llm_ok, "provider": provider, "detail": "configured" if llm_ok else f"missing {llm_key_name}"},
     }
     overall = "healthy" if all(d["ok"] for d in deps.values()) else "degraded"
     return {"status": overall, "service": "multi-agent-rag-api", "dependencies": deps}

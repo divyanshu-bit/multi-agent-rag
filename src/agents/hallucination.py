@@ -12,22 +12,30 @@ class HallucinationGrade(BaseModel):
     binary_score: str = Field(description="Answer is grounded in the facts, 'yes' or 'no'")
 
 _llm = None
+llm = None  # public name for tests to patch
 _structured_llm_grader = None
+structured_llm_grader = None  # public name for tests to patch
 
 
 def _get_llm():
     """Lazy LLM factory: builds on first use."""
-    global _llm
+    global _llm, llm
+    if llm is not None:
+        return llm
     if _llm is None:
         _llm = get_llm(temperature=0)
+        llm = _llm
     return _llm
 
 
 def _get_structured_grader():
     """Build the structured-output grader lazily."""
-    global _structured_llm_grader
+    global _structured_llm_grader, structured_llm_grader
+    if structured_llm_grader is not None:
+        return structured_llm_grader
     if _structured_llm_grader is None:
         _structured_llm_grader = _get_llm().with_structured_output(HallucinationGrade)
+    structured_llm_grader = _structured_llm_grader
     return _structured_llm_grader
 
 

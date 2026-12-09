@@ -9,6 +9,7 @@ from src.state import GraphState
 load_dotenv(override=True)
 
 _llm = None
+llm = None  # public name for tests to patch
 
 
 def _get_llm():
@@ -17,9 +18,12 @@ def _get_llm():
     Falls back to building a fresh client if module-level ``llm`` is None
     (e.g. imported without API keys). Tests that patch module-level
     ``llm`` continue to work because a non-None patched value is returned as-is."""
-    global _llm
+    global _llm, llm
+    if llm is not None:
+        return llm
     if _llm is None:
         _llm = get_llm(temperature=0)
+        llm = _llm
     return _llm
 
 
@@ -66,7 +70,9 @@ async def query_rewriter_node(state: GraphState) -> GraphState:
     bound the self-correction loop.
     """
     _require_llm()
-    query = state.get("original_query", "")
+    # Use optimized_query if already set (re-write from hallucination loop),
+    # otherwise fall back to original_query (first pass from relevance loop).
+    query = state.get("optimized_query") or state.get("original_query", "")
     logs = state.get("execution_logs", [])
     retries = state.get("relevance_retries", 0)
 

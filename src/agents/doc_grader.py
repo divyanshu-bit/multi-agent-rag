@@ -13,24 +13,49 @@ class DocGrade(BaseModel):
     binary_score: str = Field(description="Document is relevant to the query, 'yes' or 'no'")
 
 _llm = None
+llm = None  # public name for tests to patch
 _structured_llm_grader = None
+structured_llm_grader = None  # public name for tests to patch
 
 
 def _get_llm():
     """Lazy LLM factory: builds on first use, surfaces the real exception if
     the provider's API key is missing or misconfigured."""
-    global _llm
+    global _llm, llm
+    if llm is not None:
+        return llm  # tests patched this directly
     if _llm is None:
         _llm = get_llm(temperature=0)
+        llm = _llm
     return _llm
 
 
 def _get_structured_grader():
     """Build the structured-output grader lazily so import-time failures
-    don't silently produce ``None``."""
-    global _structured_llm_grader
+    don't silently produce ``None``. Falls back to a text-parsing chain if
+    ``with_structured_output`` is not supported by the provider (e.g. Groq)."""
+    global _structured_llm_grader, structured_llm_grader
+    if structured_llm_grader is not None:
+        return structured_llm_grader  # tests patched this directly
     if _structured_llm_grader is None:
-        _structured_llm_grader = _get_llm().with_structured_output(DocGrade)
+        llm_inst = _get_llm()
+        try:
+            _structured_llm_grader = llm_inst.with_structured_output(DocGrade)
+        except Exception:
+            # Fallback: simple text chain that parses 'yes'/'no' from the LLM output.
+            from langchain_core.output_parsers import StrOutputParser
+            fallback_chain = doc_grader_prompt | llm_inst | StrOutputParser()
+
+            class _FallbackGrade:
+                def __init__(self, text: str):
+                    self.binary_score = "yes" if text.strip().lower().startswith("yes") else "no"
+
+            def _invoke(inputs):
+                text = fallback_chain.invoke(inputs)
+                return _FallbackGrade(text)
+
+            _structured_llm_grader = type("_FallbackGrader", (), {"invoke": staticmethod(_invoke)})()
+    structured_llm_grader = _structured_llm_grader
     return _structured_llm_grader
 
 
@@ -78,12 +103,17 @@ async def doc_grader_node(state: GraphState) -> GraphState:
     grader_chain = doc_grader_prompt | _get_structured_grader()
     tasks = [grader_chain.ainvoke({"document": doc.page_content, "question": query}) for doc in docs]
     results = await asyncio.gather(*tasks, return_exceptions=True)
-    
+
+    # Log any exceptions raised by individual grading tasks.
+    for doc, res in zip(docs, results):
+        if isinstance(res, Exception):
+            logs.append(f"Doc Grader: exception grading doc '{doc.page_content[:50]}...': {res}")
+
     relevant_docs = []
     for doc, res in zip(docs, results):
         if not isinstance(res, Exception) and hasattr(res, "binary_score") and res.binary_score.lower() == "yes":
             relevant_docs.append(doc)
-            
+
     is_relevant = len(relevant_docs) > 0
     logs.append(f"Doc Grader: {len(relevant_docs)}/{len(docs)} documents deemed relevant.")
     

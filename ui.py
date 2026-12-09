@@ -79,8 +79,9 @@ st.set_page_config(page_title="Multi-Agent RAG", page_icon="\U0001F50D", layout=
 
 try:
     from src.orchestrator import run_rag_pipeline  # noqa: E402
-except Exception:  # pragma: no cover - heavy deps (langgraph/qdrant) optional for demo
+except Exception as exc:  # pragma: no cover - heavy deps (langgraph/qdrant) optional for demo
     run_rag_pipeline = None
+    _import_error = exc
 
 try:  # ingestion helpers (lazy - optional heavy deps)
     from src.retrieval.hybrid_search import QdrantHybridSearch, parse_uploaded_file, chunk_text
@@ -213,8 +214,8 @@ def render() -> None:
         else:
             if run_rag_pipeline is None:
                 st.error(
-                    "Heavy dependencies (langgraph / qdrant-client) are not installed. "
-                    "Enable 'Offline / In-Memory Demo Mode' to run without them."
+                    f"Failed to import pipeline: {_import_error}. "
+                    "Enable 'Offline / In-Memory Demo Mode' to run without infrastructure."
                 )
             else:
                 with st.spinner("Running multi-agent RAG pipeline..."):
@@ -245,14 +246,14 @@ def render() -> None:
                             finally:
                                 fallback_loop.close()
                     except Exception as exc:  # noqa: BLE001
+                        provider = os.getenv("LLM_PROVIDER", "gemini").lower()
+                        llm_name = "Groq" if provider == "groq" else "Gemini"
                         st.error(
-                            "Pipeline failed (Qdrant / Gemini may not be available). "
+                            f"Pipeline failed (Qdrant / {llm_name} may not be available). "
                             "Enable 'Offline / In-Memory Demo Mode' to run without infrastructure."
                         )
                         st.exception(exc)
                         return
-
-                _render_result(result, web_search_enabled)
 
                 # Build trace and sources for chat history
                 trace = result.get("execution_logs", [])

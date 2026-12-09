@@ -8,14 +8,18 @@ from src.state import GraphState
 load_dotenv(override=True)
 
 _llm = None
+llm = None  # public name for tests to patch
 
 
 def _get_llm():
     """Lazy LLM factory: returns a cached instance, constructing on first use.
     Provider is chosen by LLM_PROVIDER env var (gemini default, or groq)."""
-    global _llm
+    global _llm, llm
+    if llm is not None:
+        return llm
     if _llm is None:
         _llm = get_llm(temperature=0.7)
+        llm = _llm
     return _llm
 
 
