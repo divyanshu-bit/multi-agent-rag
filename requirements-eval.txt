@@ -1,0 +1,3 @@
+# Optional evaluation dependencies (not installed by default on Windows because
+# ragas -> scikit-network requires MSVC C++ Build Tools to build from source).
+ragas>=0.1.0
