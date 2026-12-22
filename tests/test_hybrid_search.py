@@ -63,6 +63,23 @@ def test_rrf_deduplicates_by_object_identity():
     assert result[0][1] > result[1][1]
 
 
+def test_rrf_merges_separate_docs_with_identical_content():
+    """Two distinct Document objects with identical page_content are fused (deduped) into one entry."""
+    doc_a = Document(page_content="the same content", metadata={"source": "a.txt", "chunk": 0})
+    doc_b = Document(page_content="the same content", metadata={"source": "b.txt", "chunk": 0})
+    unique = Document(page_content="unique content", metadata={"source": "c.txt", "chunk": 0})
+
+    result = reciprocal_rank_fusion([[doc_a], [doc_b, unique]], k=60)
+
+    contents = [doc.page_content for doc, _ in result]
+    # identical-content docs share a content-based key -> single merged entry
+    assert contents.count("the same content") == 1
+    assert contents.count("unique content") == 1
+    # the merged doc appears in both lists, so it ranks highest
+    assert result[0][0].page_content == "the same content"
+    assert result[0][1] > result[1][1]
+
+
 # --------------------------------------------------------------------------- #
 # QdrantHybridSearch (mocked client + embeddings)
 # --------------------------------------------------------------------------- #
@@ -214,3 +231,21 @@ def test_clear_collection():
 def test_get_qdrant_client_returns_client():
     client = get_qdrant_client()
     assert client is not None
+
+
+def test_parse_uploaded_file_empty_pdf_raises_value_error():
+    """A scanned/image-only PDF (no selectable text) raises a clear ValueError."""
+    import io
+
+    import pypdf
+
+    from src.retrieval.hybrid_search import parse_uploaded_file
+
+    writer = pypdf.PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    buf = io.BytesIO()
+    writer.write(buf)
+    buf.seek(0)
+
+    with pytest.raises(ValueError, match="No selectable text found in PDF"):
+        parse_uploaded_file(buf.read(), "scanned.pdf")

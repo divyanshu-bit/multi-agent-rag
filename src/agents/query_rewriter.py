@@ -27,12 +27,6 @@ def _get_llm():
     return _llm
 
 
-try:
-    llm = get_llm(temperature=0)
-except Exception:  # pragma: no cover - imported without API keys
-    llm = None
-
-
 def _require_llm():
     """Guard: the query rewriter LLM must be available at node execution time.
 
@@ -94,9 +88,14 @@ async def query_rewriter_node(state: GraphState) -> GraphState:
         f"Query Rewriter: '{query}' -> '{optimized}' (retry {retries + 1})"
     )
 
+    # Only count rewrites that come from the relevance loop
+    # (grade_documents -> query_rewriter when is_context_relevant is False).
+    # Rewrites from the hallucination loop leave relevance_retries unchanged.
+    relevance_retries = retries + 1 if not state.get("is_context_relevant", False) else retries
+
     return {
         "optimized_query": optimized,
         "execution_logs": logs,
         "retry_count": state.get("retry_count", 0) + 1,
-        "relevance_retries": retries + 1,
+        "relevance_retries": relevance_retries,
     }

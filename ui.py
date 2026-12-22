@@ -293,7 +293,7 @@ def render() -> None:
             "- **Web fallback:** Tavily API with DuckDuckGo automatic fallback\n"
             "- Standalone: `streamlit run ui.py`\n"
             "- Hub: `streamlit run nlp-15-projects/app.py`\n"
-            "- Live mode requires Qdrant (server or local `./qdrant_local`) and `GOOGLE_API_KEY`."
+            "- Live mode requires Qdrant (server or local `./qdrant_local`) and `GOOGLE_API_KEY` (gemini) or `GROQ_API_KEY` (groq)."
         )
 
 
@@ -502,8 +502,16 @@ def _render_knowledge_base() -> None:
 
 
 def _render_status_badge(demo_mode: bool, web_search_enabled: bool) -> None:
-    """LIVE GEMINI + TAVILY status badge."""
-    gemini_ok = bool(os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY"))
+    """Provider-aware status badge (Groq or Gemini + Tavily)."""
+    provider = os.getenv("LLM_PROVIDER", "gemini").lower()
+    if provider == "groq":
+        llm_ok = bool(os.getenv("GROQ_API_KEY"))
+        llm_label = "Groq API"
+        llm_caption = "GROQ_API_KEY"
+    else:
+        llm_ok = bool(os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY"))
+        llm_label = "Gemini API"
+        llm_caption = "GOOGLE_API_KEY / GEMINI_API_KEY"
     tavily_ok = bool(os.getenv("TAVILY_API_KEY"))
 
     cols = st.columns(4)
@@ -512,8 +520,8 @@ def _render_status_badge(demo_mode: bool, web_search_enabled: bool) -> None:
         _badge("Pipeline Mode", not demo_mode)
         st.caption(mode_text)
     with cols[1]:
-        _badge("Gemini API", gemini_ok)
-        st.caption("GOOGLE_API_KEY / GEMINI_API_KEY")
+        _badge(llm_label, llm_ok)
+        st.caption(llm_caption)
     with cols[2]:
         _badge("Tavily API", tavily_ok)
         st.caption("TAVILY_API_KEY (web fallback)")

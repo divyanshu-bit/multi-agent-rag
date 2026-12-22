@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import os
 import uuid
 from typing import List, Optional, Tuple
@@ -26,7 +27,10 @@ def parse_uploaded_file(file_bytes: bytes, filename: str) -> str:
         import pypdf
 
         reader = pypdf.PdfReader(__import__("io").BytesIO(file_bytes))
-        return "\n".join(page.extract_text() or "" for page in reader.pages)
+        text = "\n".join(page.extract_text() or "" for page in reader.pages)
+        if not text.strip():
+            raise ValueError("No selectable text found in PDF (it may be scanned/image-only).")
+        return text
 
     if ext == ".docx":
         import docx
@@ -113,11 +117,11 @@ def reciprocal_rank_fusion(
 
     Returns list of (document, rrf_score) sorted by score descending.
     """
-    scores: dict = {}  # id(doc) -> [doc, score]
+    scores: dict = {}  # content-based key -> [doc, score]
 
     for ranked_list in ranked_lists:
         for rank, doc in enumerate(ranked_list):
-            doc_id = id(doc)
+            doc_id = hashlib.md5(doc.page_content.strip().encode("utf-8")).hexdigest()
             if doc_id not in scores:
                 scores[doc_id] = [doc, 0.0]
             scores[doc_id][1] += 1.0 / (k + rank + 1)

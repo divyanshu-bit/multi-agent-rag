@@ -16,6 +16,30 @@ A self-correcting, multi-agent Retrieval-Augmented Generation (RAG) system built
 `retrieve` → `grade_documents` → (`query_rewriter` loop on poor relevance / `generate`)
 → `hallucination_grader` → (`query_rewriter` loop on hallucination / `web_search` / `fallback`)
 
+## Provider selection (LLM_PROVIDER)
+
+Set `LLM_PROVIDER` in `.env` to choose the LLM backend:
+
+- `LLM_PROVIDER=gemini` (default): uses `GOOGLE_API_KEY` / `GEMINI_API_KEY` with
+  `ChatGoogleGenerativeAI` (`GEMINI_MODEL`, default `gemini-3.5-flash`).
+- `LLM_PROVIDER=groq`: uses `GROQ_API_KEY` with `ChatOpenAI` pointed at Groq's
+  OpenAI-compatible endpoint (`https://api.groq.com/openai/v1`). The model is
+  controlled by `GROQ_MODEL` (default `openai/gpt-oss-20b`).
+
+Get a free Groq key at https://console.groq.com and add `GROQ_API_KEY` to `.env`.
+
+## Ingestion endpoints
+
+The FastAPI server (`src.api.main`) exposes two ingestion endpoints:
+
+- `POST /api/v1/ingest/text` — JSON body `{ text, source?, chunk_size?, chunk_overlap? }`;
+  chunks and indexes raw text into Qdrant.
+- `POST /api/v1/ingest/file` — multipart upload of `.pdf`, `.txt`, `.md`, `.docx`;
+  parses, chunks, and indexes the file.
+
+Both return `{"status": "ingested", "chunks_added": N, ...}` and raise `400` when no
+text is extracted (e.g. a scanned/image-only PDF).
+
 ## Run locally
 ```bash
 # 1. Copy env and fill in real keys

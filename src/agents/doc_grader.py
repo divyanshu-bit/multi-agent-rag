@@ -43,8 +43,12 @@ def _get_structured_grader():
             _structured_llm_grader = llm_inst.with_structured_output(DocGrade)
         except Exception:
             # Fallback: simple text chain that parses 'yes'/'no' from the LLM output.
+            # NOTE: grader_chain = doc_grader_prompt | _get_structured_grader() in
+            # doc_grader_node already applies the prompt, so the fallback chain must
+            # NOT re-apply doc_grader_prompt — it receives the already-formatted
+            # prompt value and calls the LLM on it directly.
             from langchain_core.output_parsers import StrOutputParser
-            fallback_chain = doc_grader_prompt | llm_inst | StrOutputParser()
+            fallback_chain = llm_inst | StrOutputParser()
 
             class _FallbackGrade:
                 def __init__(self, text: str):
@@ -54,7 +58,13 @@ def _get_structured_grader():
                 text = fallback_chain.invoke(inputs)
                 return _FallbackGrade(text)
 
-            _structured_llm_grader = type("_FallbackGrader", (), {"invoke": staticmethod(_invoke)})()
+            async def _ainvoke(prompt_value, config=None):
+                text = await fallback_chain.ainvoke(prompt_value, config=config)
+                return _FallbackGrade(text)
+
+            _structured_llm_grader = type(
+                "_FallbackGrader", (), {"invoke": staticmethod(_invoke), "ainvoke": staticmethod(_ainvoke)}
+            )()
     structured_llm_grader = _structured_llm_grader
     return _structured_llm_grader
 

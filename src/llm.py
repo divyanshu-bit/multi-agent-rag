@@ -27,7 +27,7 @@ def get_llm(temperature: float = 0.7) -> BaseChatModel:
                 "Groq provider selected but GROQ_API_KEY is not set. "
                 "Get a free key at https://console.groq.com and add it to .env."
             )
-        model = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
+        model = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
         return ChatOpenAI(
             model=model,
             temperature=temperature,

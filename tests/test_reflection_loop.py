@@ -473,3 +473,30 @@ async def test_web_search_routing_when_web_on(monkeypatch):
     assert final["fallback_mode"] is False
     assert final["generated_response"] == "web answer"
     assert final["is_hallucination_free"] is True
+
+
+@pytest.mark.asyncio
+async def test_fallback_grader_ainvoke_works(monkeypatch):
+    """_FallbackGrader.ainvoke accepts the already-formatted prompt value and grades it."""
+    import src.agents.doc_grader as doc_grader_module
+    from langchain_core.runnables import Runnable
+
+    class FakeLLM(Runnable):
+        def with_structured_output(self, schema):
+            raise RuntimeError("provider does not support with_structured_output")
+
+        def invoke(self, input, config=None, **kwargs):
+            return AIMessage(content="yes")
+
+        async def ainvoke(self, input, config=None, **kwargs):
+            return AIMessage(content="yes")
+
+    monkeypatch.setattr(doc_grader_module, "_get_llm", lambda: FakeLLM())
+    monkeypatch.setattr(doc_grader_module, "_structured_llm_grader", None)
+    monkeypatch.setattr(doc_grader_module, "structured_llm_grader", None)
+
+    grader = doc_grader_module._get_structured_grader()
+    result = await grader.ainvoke(
+        "Retrieved document:\n\nthe capital of France is Paris\n\nUser question: What is the capital of France?"
+    )
+    assert result.binary_score == "yes"
